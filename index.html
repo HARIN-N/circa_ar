@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>View in your space</title>
+<meta name="theme-color" content="#14130F">
+
+<!--
+  ============================================================
+  BEFORE YOU PUSH TO GITHUB — read this:
+
+  This page needs TWO versions of your 3D model sitting next to
+  it in the same folder:
+
+    model.glb    -> used for Android AR (Scene Viewer / WebXR)
+                    AND for the spinning preview on every device
+    model.usdz   -> used only to hand off to iOS Quick Look AR
+
+  You only uploaded a .usdz to me, and I can't open or convert
+  it from here. USDZ is an iOS-only format — Android cannot use
+  it for AR, and no browser can render it as a live 3D preview.
+  Hitem3D (the tool that made this file) also exports .glb, so
+  go back there and export/download the GLB version of the same
+  model, then add both files to your repo.
+
+  Either rename your two files to exactly "model.glb" and
+  "model.usdz", or edit the src="" and ios-src="" values below
+  to match whatever filenames you actually use.
+  ============================================================
+-->
+
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.3.1/model-viewer.min.js"></script>
+<script nomodule src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.3.1/model-viewer-legacy.js"></script>
+
+<style>
+  :root{
+    --bg:#14130F;
+    --bg-soft:#1c1a14;
+    --surface:#221f18;
+    --text:#f3efe6;
+    --text-dim:#a39c8c;
+    --accent:#e8a33d;
+    --accent-soft:rgba(232,163,61,.16);
+    --border:rgba(243,239,230,.10);
+  }
+
+  *{box-sizing:border-box;}
+
+  html,body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  .wrap{
+    max-width:560px;
+    margin:0 auto;
+    padding:28px 20px 48px;
+    min-height:100vh;
+  }
+
+  .eyebrow{
+    font-family:"Space Grotesk", "IBM Plex Sans", sans-serif;
+    font-size:12px;
+    font-weight:600;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--accent);
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+
+  .eyebrow::before{
+    content:"";
+    width:6px;
+    height:6px;
+    border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 0 4px var(--accent-soft);
+  }
+
+  h1{
+    font-family:"Space Grotesk", "IBM Plex Sans", sans-serif;
+    font-size:clamp(28px,7vw,38px);
+    line-height:1.08;
+    letter-spacing:-0.01em;
+    margin:14px 0 8px;
+  }
+
+  .sub{
+    color:var(--text-dim);
+    font-size:15px;
+    line-height:1.5;
+    max-width:46ch;
+    margin:0 0 26px;
+  }
+
+  /* ---------- viewer frame (signature element) ---------- */
+  .viewer-frame{
+    position:relative;
+    border-radius:18px;
+    padding:14px;
+    background:radial-gradient(120% 140% at 50% 0%, var(--bg-soft), var(--bg) 70%);
+    border:1px solid var(--border);
+  }
+
+  .corner{
+    position:absolute;
+    width:22px;
+    height:22px;
+    border:2px solid var(--accent);
+    opacity:.85;
+    pointer-events:none;
+  }
+  .corner.tl{top:10px;left:10px;border-right:none;border-bottom:none;border-radius:6px 0 0 0;}
+  .corner.tr{top:10px;right:10px;border-left:none;border-bottom:none;border-radius:0 6px 0 0;}
+  .corner.bl{bottom:10px;left:10px;border-right:none;border-top:none;border-radius:0 0 0 6px;}
+  .corner.br{bottom:10px;right:10px;border-left:none;border-top:none;border-radius:0 0 6px 0;}
+
+  model-viewer{
+    width:100%;
+    height:62vh;
+    min-height:380px;
+    max-height:620px;
+    border-radius:12px;
+    background:var(--surface);
+    --poster-color:transparent;
+  }
+
+  /* ---------- custom poster (shown while model loads) ---------- */
+  .poster-content{
+    width:100%;
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    background:var(--surface);
+  }
+  .spinner{
+    width:34px;
+    height:34px;
+    border-radius:50%;
+    border:3px solid var(--border);
+    border-top-color:var(--accent);
+    animation:spin 0.9s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .poster-label{
+    color:var(--text-dim);
+    font-size:13px;
+    letter-spacing:.02em;
+  }
+
+  /* ---------- progress bar ---------- */
+  .progress-bar{
+    display:block;
+    width:60%;
+    height:3px;
+    max-width:220px;
+    border-radius:2px;
+    background:var(--border);
+    overflow:hidden;
+    margin-top:4px;
+  }
+  .progress-bar.hide{display:none;}
+  .update-bar{
+    width:0%;
+    height:100%;
+    background:var(--accent);
+    transition:width .25s ease-out;
+  }
+
+  /* ---------- AR button ---------- */
+  #ar-button{
+    position:absolute;
+    left:50%;
+    bottom:24px;
+    transform:translateX(-50%);
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:12px 22px;
+    border-radius:999px;
+    border:none;
+    background:var(--accent);
+    color:#1a1304;
+    font-family:"Space Grotesk","IBM Plex Sans",sans-serif;
+    font-weight:600;
+    font-size:14.5px;
+    letter-spacing:.01em;
+    cursor:pointer;
+    box-shadow:0 8px 24px rgba(232,163,61,.30);
+  }
+  #ar-button:hover{filter:brightness(1.06);}
+  #ar-button:focus-visible{outline:2px solid var(--text);outline-offset:3px;}
+  #ar-button[hidden]{display:none;}
+  #ar-button svg{width:18px;height:18px;flex:none;}
+
+  #ar-toast{
+    margin-top:14px;
+    padding:10px 14px;
+    border-radius:10px;
+    background:var(--bg-soft);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    font-size:13px;
+    line-height:1.5;
+    display:none;
+  }
+  #ar-toast.show{display:block;}
+
+  /* ---------- steps ---------- */
+  .steps{
+    list-style:none;
+    margin:30px 0 0;
+    padding:0;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .steps li{
+    display:flex;
+    gap:14px;
+    align-items:flex-start;
+    font-size:14.5px;
+    color:var(--text-dim);
+    line-height:1.5;
+  }
+  .step-num{
+    flex:none;
+    width:26px;
+    height:26px;
+    border-radius:50%;
+    border:1px solid var(--border);
+    color:var(--text);
+    font-family:"Space Grotesk",sans-serif;
+    font-size:12.5px;
+    font-weight:600;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  .no-ar-note{
+    margin-top:26px;
+    padding:14px 16px;
+    border-radius:12px;
+    background:var(--bg-soft);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    font-size:13.5px;
+    line-height:1.55;
+  }
+  .no-ar-note[hidden]{display:none;}
+  .no-ar-note b{color:var(--text);}
+
+  @media (prefers-reduced-motion: reduce){
+    .spinner{animation:none;border-top-color:var(--border);}
+  }
+</style>
+</head>
+<body>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<div class="wrap">
+
+  <p class="eyebrow">AR Preview</p>
+  <h1>See it in your space</h1>
+  <p class="sub">Point your phone at a clear patch of floor or table to place this, life-size, right where you're standing.</p>
+
+  <div class="viewer-frame">
+    <span class="corner tl"></span>
+    <span class="corner tr"></span>
+    <span class="corner bl"></span>
+    <span class="corner br"></span>
+
+    <model-viewer
+      id="mv"
+      src="model.glb"
+      ios-src="model.usdz"
+      alt="3D model"
+      ar
+      ar-modes="webxr scene-viewer quick-look"
+      ar-scale="auto"
+      ar-placement="floor"
+      camera-controls
+      auto-rotate
+      shadow-intensity="1"
+      shadow-softness="0.8"
+      exposure="1"
+      environment-image="neutral"
+    >
+      <div class="poster-content" slot="poster">
+        <div class="spinner"></div>
+        <span class="poster-label">Loading 3D model…</span>
+        <div class="progress-bar hide"><div class="update-bar"></div></div>
+      </div>
+
+      <button id="ar-button" slot="ar-button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2 4 6v12l8 4 8-4V6l-8-4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M4 6l8 4 8-4M12 10v10" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        View in your space
+      </button>
+    </model-viewer>
+  </div>
+
+  <p id="ar-toast"></p>
+
+  <ol class="steps">
+    <li><span class="step-num">1</span><span>Tap "View in your space"</span></li>
+    <li><span class="step-num">2</span><span>Allow camera access when your phone asks — this only happens once</span></li>
+    <li><span class="step-num">3</span><span>Slowly move your phone over a flat surface, then tap to place it</span></li>
+  </ol>
+
+  <p class="no-ar-note" id="no-ar-note" hidden>
+    <b>AR needs a phone.</b> Open this page on an iPhone (in Safari) or an Android phone (in Chrome) to place this in your space. You can still drag above to rotate and inspect it from here.
+  </p>
+
+</div>
+
+<script>
+  const mv = document.getElementById('mv');
+  const arButton = document.getElementById('ar-button');
+  const noArNote = document.getElementById('no-ar-note');
+  const toast = document.getElementById('ar-toast');
+
+  // Respect reduced-motion preference
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    mv.removeAttribute('auto-rotate');
+  }
+
+  // Load progress -> drives the bar inside the poster slot
+  mv.addEventListener('progress', (event) => {
+    const updateBar = mv.querySelector('.update-bar');
+    const progressBar = mv.querySelector('.progress-bar');
+    if (!updateBar || !progressBar) return;
+    const pct = event.detail.totalProgress * 100;
+    updateBar.style.width = pct + '%';
+    progressBar.classList.toggle('hide', pct >= 100);
+  });
+
+  // Show/hide the AR button depending on whether THIS device/browser
+  // can actually launch an AR session. canActivateAR is set
+  // asynchronously, so we check it a couple of times after load.
+  function refreshArAvailability() {
+    const supported = !!mv.canActivateAR;
+    arButton.hidden = !supported;
+    noArNote.hidden = supported;
+  }
+  mv.addEventListener('load', refreshArAvailability);
+  setTimeout(refreshArAvailability, 600);
+  setTimeout(refreshArAvailability, 1800);
+
+  // Surface AR session problems (most commonly: camera permission
+  // was denied, or the device genuinely can't start a session)
+  mv.addEventListener('ar-status', (event) => {
+    if (event.detail.status === 'failed') {
+      toast.textContent = "Couldn't start AR. Make sure you allowed camera access for this site, then tap the button again.";
+      toast.classList.add('show');
+    } else if (event.detail.status === 'session-started') {
+      toast.classList.remove('show');
+    }
+  });
+</script>
+
+</body>
+</html>
